@@ -25,11 +25,11 @@ Add `remind: { days_before: 3 }` to `config.yaml` to get one reminder before a m
 
 To mark jobs with a click (✅ applied, ❌ not interested), so they stay out of reminders and Top jobs, add a small Discord bot. Nothing to host:
 
-1. In the [Discord Developer Portal](https://discord.com/developers/applications): **New Application → Bot**. Turn on **Message Content Intent**, turn off **Public Bot**, then **Reset Token** and copy it.
-2. **OAuth2 → URL Generator**: tick `bot`, then **View Channels**, **Read Message History** and **Add Reactions**. Open the URL and add the bot to your server. If the alert channel is private, give the bot access to it too.
+1. In the [Discord Developer Portal](https://discord.com/developers/applications): **New Application**. Under **Installation**, set **Install Link** to *None* (otherwise Discord won't let you make the bot private). Under **Bot**, turn on **Message Content Intent**, turn off **Public Bot** and save. Then **Reset Token** and copy it: it's shown only once.
+2. Copy the **Client ID** from **OAuth2**, put it in this link and open it to add the bot to your server: `https://discord.com/oauth2/authorize?client_id=YOUR_CLIENT_ID&scope=bot&permissions=66624`. It asks for **View Channels**, **Read Message History** and **Add Reactions** only. The bot always looks offline, that's normal. If the alert channel is private, give the bot access to it too.
 3. Add the token to your repo as a secret called `DISCORD_BOT_TOKEN`.
 
-Reactions are read on the next hourly run. Anyone who can react in the channel can mark a job. What you marked is stored on your repo's `state` branch, so keep the repo private if that matters to you.
+Marks take effect on the next scheduled run, or right away in **Top jobs**. GitHub often starts scheduled runs late or skips some, so that can take a day. Anyone who can react in the channel can mark a job. What you marked is stored on your repo's `state` branch, so keep the repo private if that matters to you.
 
 ## Let AI fill it in
 
