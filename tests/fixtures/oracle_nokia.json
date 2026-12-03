@@ -1,0 +1,34 @@
+{
+  "requisitionList": [
+    {
+      "Id": "41680",
+      "Title": "Financial Data Engineering / Business Data Analytics Trainee — Patent Portfolio Management",
+      "PostedDate": "2026-10-30",
+      "PostingEndDate": null,
+      "WorkplaceTypeCode": "ORA_HYBRID",
+      "ShortDescriptionStr": "We are looking for two trainees to join our Investment & Patent Portfolio Management team at Nokia Technology Standards:",
+      "PrimaryLocation": "Finland",
+      "secondaryLocations": []
+    },
+    {
+      "Id": "42201",
+      "Title": "Senior Standards researcher/delegate, 6G Physical Layer",
+      "PostedDate": "2026-11-20",
+      "PostingEndDate": null,
+      "WorkplaceTypeCode": "ORA_HYBRID",
+      "ShortDescriptionStr": "Research & Innovation is seeking a motivated Physical Layer Radio Research/Delegation Specialist focused on spectrum uti",
+      "PrimaryLocation": "Finland",
+      "secondaryLocations": [
+        {
+          "Name": "Denmark"
+        },
+        {
+          "Name": "India"
+        },
+        {
+          "Name": "Poland"
+        }
+      ]
+    }
+  ]
+}

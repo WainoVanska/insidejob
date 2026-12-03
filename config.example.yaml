@@ -47,7 +47,7 @@ looking_for:
 #   Teamtailor  <company>.teamtailor.com/jobs
 #   Job feeds   any link ending in .rss or /feed/ (e.g. careers.futurice.com/jobs.rss)
 companies:
-  # A preset: a ready-made, checked list in presets/ (fi-software: 21 Finnish software
+  # A preset: a ready-made, checked list in presets/ (fi-software: 23 Finnish software
   # and games companies). Combine it with your own links freely.
   # - preset: fi-software
   - https://job-boards.greenhouse.io/wolt
@@ -57,7 +57,7 @@ companies:
 
   # A full entry, for settings a link can't carry:
   #   company   name shown in alerts
-  #   type      greenhouse, ashby, workable, rss or workday
+  #   type      greenhouse, ashby, workable, rss, oracle, eightfold or workday
   #   board     the <company> part of the link; for rss and workday the URL without https://
   #   options   adapter settings; workday needs `facet`: a location name from the site's
   #             filters (e.g. Finland), so only those jobs are fetched
