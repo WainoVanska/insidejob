@@ -19,6 +19,18 @@ You need a GitHub account and a Discord server.
 
 For the best jobs open right now, run **Actions → Top jobs**.
 
+## Closing soon and applied
+
+Add `remind: { days_before: 3 }` to `config.yaml` to get one reminder before a matching job closes.
+
+To mark jobs with a click (✅ applied, ❌ not interested), so they stay out of reminders and Top jobs, add a small Discord bot. Nothing to host:
+
+1. In the [Discord Developer Portal](https://discord.com/developers/applications): **New Application → Bot**. Turn on **Message Content Intent**, turn off **Public Bot**, then **Reset Token** and copy it.
+2. **OAuth2 → URL Generator**: tick `bot`, then **View Channels**, **Read Message History** and **Add Reactions**. Open the URL and add the bot to your server. If the alert channel is private, give the bot access to it too.
+3. Add the token to your repo as a secret called `DISCORD_BOT_TOKEN`.
+
+Reactions are read on the next hourly run. Anyone who can react in the channel can mark a job. What you marked is stored on your repo's `state` branch, so keep the repo private if that matters to you.
+
 ## Let AI fill it in
 
 Paste this and your CV into any AI chat, then copy the answer into `config.yaml`. Your CV stays in that chat.

@@ -293,3 +293,16 @@ def test_fi_software_keeps_the_verified_board_keys():
         "rss:gofore.com/en/careers/feed/",
         "workable:varjo-1",
     } <= keys
+
+
+def test_remind_is_off_by_default():
+    assert parse_config(minimal()).remind_days is None
+    assert parse_config(minimal(remind={"days_before": 3})).remind_days == 3
+
+
+@pytest.mark.parametrize(
+    "value", [{}, {"days_before": 0}, {"days_before": True}, {"days": 3}, {"days_before": "3"}]
+)
+def test_bad_remind(value):
+    with pytest.raises(ConfigError, match="remind must look like"):
+        parse_config(minimal(remind=value))

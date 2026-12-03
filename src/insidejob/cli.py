@@ -33,16 +33,20 @@ from insidejob.models import Job
 from insidejob.notify.discord import (
     DiscordNotifier,
     heartbeat_payload,
+    reminder_header,
     top_header,
     welcome_header,
 )
+from insidejob.notify.reactions import ReactionBot
 from insidejob.pipeline import RunResult, make_client, run
 from insidejob.rank import RankConfig, RankedJob, rank_jobs
 from insidejob.state import State, StateError
+from insidejob.tracking import Tracking, tracking_path
 
 log = logging.getLogger("insidejob")
 
 WEBHOOK_ENV = "DISCORD_WEBHOOK_URL"
+BOT_ENV = "DISCORD_BOT_TOKEN"  # optional: lets reactions mark jobs as applied
 FRESH_DAYS = 7  # `top` marks jobs first seen within this many days with 🆕
 WELCOME_TOP = 3  # jobs shown in the welcome message on the first run
 CHECK_TOP = 5  # jobs shown by `check`
@@ -125,6 +129,7 @@ def _run(args: argparse.Namespace) -> int:
         config = load_config(args.config)
         state = State.load(args.state)
         health = Health.load(health_path(args.state))
+        tracking = Tracking.load(tracking_path(args.state))
     except (ConfigError, StateError, HealthError) as exc:
         log.error("%s", exc)
         return 2
@@ -139,12 +144,20 @@ def _run(args: argparse.Namespace) -> int:
     heartbeat_failed = False
     first_run = not state.boards  # nothing seen yet: this run seeds every board
     welcome_failed = False
+    tracking_failed = False
     with make_client() as client:
         result = run(config, state, client, today=today)
 
         if args.dry_run:
             _print_dry_run(result, config.rank, today)
+            if config.remind_days:
+                due = tracking.due(_matched(result), today, config.remind_days)
+                new_ids = {job.id for job in result.new_jobs}
+                _print_reminders([job for job in due if job.id not in new_ids])
         else:
+            bot = _bot(webhook, client)
+            tracking_failed = not _read_reactions(bot, tracking, result, today)
+            notifier = DiscordNotifier(webhook, client, bot=bot)
             new = [replace(i, fresh=True) for i in rank_jobs(result.new_jobs, config.rank, today)]
             _print_new(new)
             if first_run and len(result.failed) < len(result.sources):
@@ -154,18 +167,35 @@ def _run(args: argparse.Namespace) -> int:
                 best = rank_jobs(matched, config.rank, today)[:WELCOME_TOP]
                 header = welcome_header(len(config.sources), len(matched), len(best))
                 try:
-                    DiscordNotifier(webhook, client).send(best, header)
+                    notifier.send(best, header)
                 except Exception as exc:
                     log.error("sending the welcome message failed: %s", _redact(exc))
                     welcome_failed = True
             elif new:
                 try:
-                    DiscordNotifier(webhook, client).send(new)
+                    notifier.send(new)
                 except Exception as exc:
                     # Don't save: the same jobs are still "new" next run and get retried.
                     log.error("sending the alert failed, state not saved: %s", _redact(exc))
                     return 1
+            if config.remind_days and not first_run:
+                # A job alerted in this very run already showed its deadline.
+                tracking.mark_reminded(
+                    tracking.due(result.new_jobs, today, config.remind_days), today
+                )
+                due = tracking.due(_matched(result), today, config.remind_days)
+                _print_reminders(due)
+                if due:
+                    ranked = {i.job.id: i for i in rank_jobs(due, config.rank, today)}
+                    try:
+                        notifier.send([ranked[j.id] for j in due], reminder_header(len(due)))
+                        tracking.mark_reminded(due, today)
+                    except Exception as exc:  # not marked: retried next run
+                        log.error("sending the reminders failed: %s", _redact(exc))
+                        tracking_failed = True
             state.save(args.state)
+            tracking.retain(state)
+            tracking.save(tracking_path(args.state))
             _save_health(health, result, config, today, health_path(args.state))
             if args.heartbeat:
                 # After saving: a failed check-in must never lose the job state.
@@ -175,12 +205,31 @@ def _run(args: argparse.Namespace) -> int:
                     log.error("sending the weekly check-in failed: %s", _redact(exc))
                     heartbeat_failed = True
 
-    if welcome_failed or heartbeat_failed:
+    if welcome_failed or heartbeat_failed or tracking_failed:
         return 1
     if result.failed:
         log.error("%d source(s) failed: %s", len(result.failed), _keys(result.failed))
         return 1
     return 0
+
+
+def _bot(webhook: str, client) -> ReactionBot | None:
+    token = os.environ.get(BOT_ENV, "").strip()
+    return ReactionBot(token, webhook, client) if token and webhook else None
+
+
+def _read_reactions(
+    bot: ReactionBot | None, tracking: Tracking, result: RunResult, today: date
+) -> bool:
+    """Update `tracking` from Discord. A failure keeps what we knew; False = it failed."""
+    if not bot:
+        return True
+    try:
+        tracking.apply_reactions(bot.read(), _matched(result), today)
+    except Exception as exc:
+        log.error("reading the reactions failed: %s", _redact(exc))
+        return False
+    return True
 
 
 def _save_health(health: Health, result: RunResult, config, today: date, path: Path) -> None:
@@ -206,6 +255,7 @@ def _top(args: argparse.Namespace) -> int:
     try:
         config = load_config(args.config)
         state = State.load(args.state)
+        tracking = Tracking.load(tracking_path(args.state))
     except (ConfigError, StateError) as exc:
         log.error("%s", exc)
         return 2
@@ -219,14 +269,16 @@ def _top(args: argparse.Namespace) -> int:
     today = datetime.now(UTC).date()
     with make_client() as client:
         result = run(config, state, client, today=today)  # updates state in memory only
-        items = top_jobs(result, state, config.rank, today, args.count)
+        bot = None if args.dry_run else _bot(webhook, client)
+        reactions_ok = _read_reactions(bot, tracking, result, today)  # in memory only
+        items = top_jobs(result, state, config.rank, today, args.count, tracking)
 
         print(f"top {len(items)} job(s)")
         for item in items:
             print(("🆕 " if item.fresh else "") + plain(item.job, item.rank))
         if items and not args.dry_run:
             try:
-                DiscordNotifier(webhook, client).send(items, top_header(len(items)))
+                DiscordNotifier(webhook, client, bot=bot).send(items, top_header(len(items)))
             except Exception as exc:
                 log.error("sending the top jobs failed: %s", _redact(exc))
                 return 1
@@ -234,7 +286,7 @@ def _top(args: argparse.Namespace) -> int:
     if result.failed:
         log.error("%d source(s) failed: %s", len(result.failed), _keys(result.failed))
         return 1
-    return 0
+    return 0 if reactions_ok else 1
 
 
 def _check(args: argparse.Namespace) -> int:
@@ -367,13 +419,20 @@ def _matched(result: RunResult) -> list[Job]:
 
 
 def top_jobs(
-    result: RunResult, state: State, rank_config: RankConfig, today: date, count: int
+    result: RunResult,
+    state: State,
+    rank_config: RankConfig,
+    today: date,
+    count: int,
+    tracking: Tracking,
 ) -> list[RankedJob]:
-    """The `count` best matching jobs. Fresh = first seen within FRESH_DAYS, on a board
-    that already had history (a board seen for the first time would make everything 🆕)."""
+    """The `count` best matching jobs not marked applied or dismissed.
+
+    Fresh = first seen within FRESH_DAYS, on a board that already had history
+    (a board seen for the first time would make everything 🆕)."""
     known = {s.source.key for s in result.sources if not s.seeded}
     since = today - timedelta(days=FRESH_DAYS - 1)
-    matched = [job for s in result.sources for job in s.matched]
+    matched = [job for job in _matched(result) if not tracking.handled(job)]
     best = rank_jobs(matched, rank_config, today)[:count]
 
     def fresh(job) -> bool:
@@ -387,6 +446,12 @@ def _print_new(items: list[RankedJob]) -> None:
     print(f"{len(items)} new job(s)")
     for item in items:
         print(plain(item.job, item.rank))
+
+
+def _print_reminders(jobs: list[Job]) -> None:
+    print(f"{len(jobs)} reminder(s)")
+    for job in jobs:
+        print(f"⏳ {plain(job)}")
 
 
 def _print_dry_run(result: RunResult, rank_config: RankConfig, today: date) -> None:

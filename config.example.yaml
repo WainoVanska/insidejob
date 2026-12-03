@@ -78,6 +78,11 @@ companies:
 
 # `sources:` (the older name for this list) still works and is combined with companies.
 
+# ── remind: closing soon ──────────────────────────────────────────────────────────
+# One Discord reminder per matching job, this many days before its deadline (1-30).
+# Leave it out for no reminders. Deadlines come from the ad; "~" = read from its text.
+remind: { days_before: 3 }
+
 # ══ Advanced: exact rules ═════════════════════════════════════════════════════════
 # Everything below is optional. Each key you give REPLACES what looking_for generated
 # for that key (and the rest stays generated), so you can fine-tune one part only.

@@ -97,6 +97,11 @@ def test_no_signal_leaves_job_unchanged():
     assert enrich(job) is job
 
 
-def test_deadline_is_never_inferred():
-    assert enrich(make_job(description="Apply by 15.1.2027")).deadline is None
+def test_deadline_from_the_text_is_marked_inferred():
+    job = enrich(make_job(description="Apply by 15.1.2027"))
+    assert job.deadline == date(2027, 1, 15)
+    assert "deadline" in job.inferred
+
+
+def test_listed_deadline_is_kept():
     assert enrich(make_job(deadline=date(2027, 1, 15))).deadline == date(2027, 1, 15)

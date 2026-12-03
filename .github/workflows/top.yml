@@ -49,6 +49,7 @@ jobs:
       - name: Send top jobs
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }} # optional
           COUNT: ${{ inputs.count }}
         run: >-
           uv run --no-sync insidejob top --count "$COUNT"
