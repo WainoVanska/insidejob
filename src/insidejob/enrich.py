@@ -13,6 +13,7 @@ import dataclasses
 import re
 from typing import TypeVar
 
+from insidejob.deadline import find_deadline
 from insidejob.models import Employment, Job, Workplace
 
 T = TypeVar("T")
@@ -103,6 +104,12 @@ def enrich(job: Job) -> Job:
         found = _start(job.title) or _start(job.description)
         if found:
             updates["start"] = found
+
+    if job.deadline is None:
+        posted = job.posted_at.date() if job.posted_at else None
+        found = find_deadline(f"{job.title}.\n{job.description}", posted)
+        if found:
+            updates["deadline"] = found
 
     if not updates:
         return job

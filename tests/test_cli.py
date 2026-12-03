@@ -4,6 +4,7 @@ Tests run in a temp directory so a real `.env` in the repo can never be picked u
 """
 
 import json
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -380,3 +381,88 @@ def test_dry_run_writes_no_health(files, fake):
     run_cli(config, state, "--dry-run", "--heartbeat")
     assert not (state.parent / "health.json").exists()
     assert fake["posts"] == []
+
+
+def closing_board(*jobs: tuple[int, str], days: int = 2) -> dict:
+    board = greenhouse_board(*[(i, t, "Helsinki") for i, t in jobs])
+    deadline = datetime.now(UTC).date() + timedelta(days=days)
+    for job in board["jobs"]:
+        job["application_deadline"] = deadline.isoformat()
+    return board
+
+
+@pytest.fixture
+def remind(files):
+    config, state = files
+    config.write_text(CONFIG + "remind: { days_before: 3 }\n", encoding="utf-8")
+    return config, state
+
+
+def test_one_reminder_per_job(remind, fake):
+    config, state = remind
+    seed(config, state, fake)
+    fake["board"] = closing_board((1, "Summer Trainee"))
+    assert run_cli(config, state) == 0
+    assert run_cli(config, state) == 0
+    (post,) = fake["posts"]
+    assert post["content"] == "⏳ **1 job closing soon**"
+
+
+def test_no_reminder_without_config_or_for_a_job_alerted_now(files, remind, fake):
+    config, state = remind
+    seed(config, state, fake)
+    fake["board"] = closing_board((1, "Summer Trainee"), (2, "Data Trainee"))
+    assert run_cli(config, state) == 0
+    assert [p["content"] for p in fake["posts"]] == [
+        "🆕 **1 new job**",
+        "⏳ **1 job closing soon**",
+    ]
+    config.write_text(CONFIG, encoding="utf-8")
+    (state.parent / "track.json").unlink()
+    fake["posts"].clear()
+    assert run_cli(config, state) == 0
+    assert fake["posts"] == []
+
+
+def test_failed_reminder_is_retried(remind, fake):
+    config, state = remind
+    seed(config, state, fake)
+    fake["board"] = closing_board((1, "Summer Trainee"))
+    fake["discord"] = 500
+    assert run_cli(config, state) == 1
+    fake["discord"] = 204
+    fake["posts"].clear()
+    assert run_cli(config, state) == 0
+    assert len(fake["posts"]) == 1
+
+
+def test_dry_run_shows_reminders_and_writes_nothing(remind, fake, capsys):
+    config, state = remind
+    seed(config, state, fake)
+    (state.parent / "track.json").unlink()
+    fake["board"] = closing_board((1, "Summer Trainee"))
+    assert run_cli(config, state, "--dry-run") == 0
+    assert "1 reminder(s)\n⏳ Acme – Summer Trainee" in capsys.readouterr().out
+    assert fake["posts"] == []
+    assert not (state.parent / "track.json").exists()
+
+
+def test_applied_job_is_left_out_of_top(files, fake, capsys):
+    config, state = files
+    fake["board"] = TWO_JOBS
+    track = {"greenhouse:acme:1": {"status": "applied", "message": "m"}}
+    (state.parent / "track.json").write_text(json.dumps(track), encoding="utf-8")
+    assert cli.main(["top", "--dry-run", "--config", str(config), "--state", str(state)]) == 0
+    out = capsys.readouterr().out
+    assert "Data Trainee" in out and "Summer Trainee" not in out
+
+
+def test_reaction_failure_still_alerts_and_saves(files, fake, monkeypatch):
+    config, state = files
+    seed(config, state, fake)
+    monkeypatch.setenv(cli.BOT_ENV, "tok")  # the fake has no bot API: reading fails
+    monkeypatch.setattr("insidejob.notify.reactions.time.sleep", lambda s: None)
+    fake["board"] = TWO_JOBS
+    assert run_cli(config, state) == 1
+    assert any("1 new job" in p.get("content", "") for p in fake["posts"] if p)
+    assert "2" in json.loads(state.read_text(encoding="utf-8"))["greenhouse:acme"]

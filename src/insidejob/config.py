@@ -36,6 +36,7 @@ Full shape:
       deadline: [{within_days: 14, points: 2}, ...]
       levels: {green: 0.65, yellow: 0.4}       # share of the best score possible
       experience: {min_years: 2, points: -2}   # asks for 2+ years of experience
+    remind: {days_before: 3}      # optional: one reminder before a matching job closes
 
 A rule matches with `words` (a list, whole words, no regex needed) or `match` (a regex).
 
@@ -95,6 +96,7 @@ class Source:
 class Config:
     sources: list[Source]
     rank: RankConfig = DEFAULT_RANK
+    remind_days: int | None = None  # None = no closing-soon reminders
 
 
 def load_config(path: Path) -> Config:
@@ -185,7 +187,22 @@ def parse_config(data: Any, *, presets_dir: Path = PRESETS_DIR) -> Config:
         sources.setdefault(source.key, source)
 
     rank_raw = generated["rank"] | _mapping(data.get("rank"), "rank")
-    return Config(sources=list(sources.values()), rank=_rank(rank_raw))
+    return Config(
+        sources=list(sources.values()),
+        rank=_rank(rank_raw),
+        remind_days=_remind(data.get("remind")),
+    )
+
+
+def _remind(value: Any) -> int | None:
+    """`remind: {days_before: 3}`; leaving it out turns reminders off."""
+    if value is None:
+        return None
+    raw = _mapping(value, "remind")
+    days = raw.get("days_before")
+    if set(raw) != {"days_before"} or type(days) is not int or not 1 <= days <= 30:
+        raise ConfigError("remind must look like {days_before: 3} (1 to 30 days)")
+    return days
 
 
 def _company(raw: Any, where: str, global_raw: dict[str, Any]) -> Source:

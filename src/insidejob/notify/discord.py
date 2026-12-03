@@ -15,6 +15,7 @@ alert, or "🏆 Top N jobs right now" for `insidejob top`. Mentions are disabled
 title can never ping anyone.
 """
 
+import logging
 import re
 import time
 from collections.abc import Callable
@@ -24,7 +25,10 @@ import httpx
 
 from insidejob.format import detail_parts, fi_date, match_dot, plural, reason_line, score_text
 from insidejob.models import Job
+from insidejob.notify.reactions import HINT, ReactionBot
 from insidejob.rank import Rank, RankedJob
+
+log = logging.getLogger(__name__)
 
 EMBEDS_PER_MESSAGE = 10
 EMBED_CHARS_PER_MESSAGE = 5500  # Discord allows 6,000; leave room for how it counts emoji
@@ -86,6 +90,10 @@ def top_header(count: int) -> str:
     return f"🏆 **Top {count} job{'s' if count != 1 else ''} right now**"
 
 
+def reminder_header(count: int) -> str:
+    return f"⏳ **{count} job{'s' if count != 1 else ''} closing soon**"
+
+
 def welcome_header(companies: int, matching: int, shown: int) -> str:
     """The first run's message: proof that the setup works, before any new job appears."""
     text = (
@@ -98,7 +106,9 @@ def welcome_header(companies: int, matching: int, shown: int) -> str:
     return text
 
 
-def build_payloads(items: list[RankedJob], header: str | None = None) -> list[dict]:
+def build_payloads(
+    items: list[RankedJob], header: str | None = None, *, per_message: int = EMBEDS_PER_MESSAGE
+) -> list[dict]:
     """Pack job embeds into as few webhook messages as Discord's limits allow.
 
     `items` are already in the order to show (best first). Jobs are never split.
@@ -108,7 +118,7 @@ def build_payloads(items: list[RankedJob], header: str | None = None) -> list[di
     size = 0
     for item in items:
         embed = job_embed(item.job, item.rank, fresh=item.fresh)
-        full = len(batches[-1]) >= EMBEDS_PER_MESSAGE
+        full = len(batches[-1]) >= per_message
         if batches[-1] and (full or size + embed_size(embed) > EMBED_CHARS_PER_MESSAGE):
             batches.append([])
             size = 0
@@ -159,24 +169,39 @@ class DiscordNotifier:
         webhook_url: str,
         client: httpx.Client,
         *,
+        bot: ReactionBot | None = None,
         pause: float = 1.0,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self.webhook_url = webhook_url
         self.client = client
+        self.bot = bot
         self.pause = pause
         self.sleep = sleep
 
     def send(self, items: list[RankedJob], header: str | None = None) -> None:
-        for i, payload in enumerate(build_payloads(items, header)):
+        """With a bot, each job gets its own message so a reaction means one job."""
+        if self.bot and items:
+            header = f"{header or new_jobs_header(len(items))}\n{HINT}"
+        per_message = 1 if self.bot else EMBEDS_PER_MESSAGE
+        for i, payload in enumerate(build_payloads(items, header, per_message=per_message)):
             if i:
                 self.sleep(self.pause)
-            self.post(payload)
+            response = self.post(payload, wait=self.bot is not None)
+            if self.bot and payload["embeds"]:
+                try:
+                    self.bot.add_choices(response.json())
+                except Exception as exc:  # the alert itself went out: never fail it
+                    log.warning("adding the reactions failed: %s", exc)
 
-    def post(self, payload: dict) -> None:
-        response = self.client.post(self.webhook_url, json=payload)
+    def post(self, payload: dict, *, wait: bool = False) -> httpx.Response:
+        url = httpx.URL(self.webhook_url)
+        if wait:  # Discord then answers with the message it created
+            url = url.copy_merge_params({"wait": "true"})
+        response = self.client.post(url, json=payload)
         if response.status_code == 429:  # rate limited: wait as told, retry once
             retry_after = float(response.json().get("retry_after", 1.0))
             self.sleep(min(retry_after, 30.0))
-            response = self.client.post(self.webhook_url, json=payload)
+            response = self.client.post(url, json=payload)
         response.raise_for_status()
+        return response
