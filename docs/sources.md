@@ -56,7 +56,7 @@ Legend: ✅ usable (documented or official public feed) · ⚠️ works but awkw
 
 ## Update 2026-12-03
 
-- **Nokia (Oracle)** and **Ericsson (Eightfold)** answered with a plain client from a home connection: 26 and 4 Finland jobs. Adapters added, narrowed server-side to Finland (Oracle `locationId=300000000471640`). Ericsson's robots.txt still allows `/api/pcsx`; the Oracle host had no robots.txt when checked on 2026-11-18.
+- **Nokia (Oracle)** and **Ericsson (Eightfold)** answered with a plain client from a home connection: 26 and 4 Finland jobs. Adapters added, narrowed server-side to Finland (Oracle `locationId=300000000471640`). Ericsson's robots.txt still allows `/api/pcsx`; the Oracle host had no robots.txt when checked on 2026-11-18. Both also answer from a GitHub Actions runner.
 - **Aiven:** `aiven`, `aivenio`, `aiven-io`, `aivenoy` and `aiven52` are not Greenhouse or Ashby boards (404), and the careers page names no board. Still no clean source.
 
 ## Recommendation: first adapters
