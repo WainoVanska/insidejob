@@ -9,7 +9,7 @@ from typing import Any, Protocol
 
 import httpx
 
-from insidejob.adapters import ashby, greenhouse, rss, workable, workday
+from insidejob.adapters import ashby, eightfold, greenhouse, oracle, rss, workable, workday
 from insidejob.models import Job
 
 
@@ -30,4 +30,6 @@ ADAPTERS: dict[str, Adapter] = {
     ashby.TYPE: ashby,
     workday.TYPE: workday,
     workable.TYPE: workable,
+    oracle.TYPE: oracle,
+    eightfold.TYPE: eightfold,
 }

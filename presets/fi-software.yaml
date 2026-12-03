@@ -37,3 +37,15 @@ companies:
   # WordPress job feeds (newest ~10 posts only, enough for new-job alerts)
   - "Gofore: https://gofore.com/en/careers/feed/"
   - "Rovio: https://www.rovio.com/open-positions/feed/"
+
+  # Oracle (location_id = Finland)
+  - company: Nokia
+    type: oracle
+    board: fa-evmr-saasfaprod1.fa.ocs.oraclecloud.com/CX_1
+    options: { location_id: "300000000471640" }
+
+  # Eightfold
+  - company: Ericsson
+    type: eightfold
+    board: jobs.ericsson.com
+    options: { domain: ericsson.com, location: Finland }

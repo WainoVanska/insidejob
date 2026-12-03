@@ -19,7 +19,7 @@ def minimal(**overrides):
 def test_loads_starter_config_from_looking_for_and_links():
     config = load_config(ROOT / "config.yaml")
     assert len(config.sources) >= 5
-    assert {source.type for source in config.sources} <= {"greenhouse", "rss", "ashby", "workable"}
+    assert "workday" not in {source.type for source in config.sources}
     assert ("ICEYE", "ashby:iceye") in [(s.company, s.key) for s in config.sources]
     assert config.rank.location  # generated from cities/country/remote
     assert config.rank.deadline == DEFAULT_RANK.deadline
@@ -286,7 +286,7 @@ def test_fi_software_keeps_the_verified_board_keys():
     """Same keys as hand-written entries, so switching to the preset never re-seeds."""
     cfg = parse_config({"filters": {"title": "x"}, "companies": [{"preset": "fi-software"}]})
     keys = {s.key for s in cfg.sources}
-    assert len(keys) == 21
+    assert len(keys) == 23
     assert {
         "greenhouse:supermetricsoy",
         "rss:vincitoyj.teamtailor.com/jobs.rss",

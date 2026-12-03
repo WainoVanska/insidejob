@@ -91,8 +91,10 @@ Don't build: all-jobs feeds (Duunitori, Työmarkkinatori), a hosted website or a
 - Teamtailor `remoteStatus`: fully/hybrid/none → remote/hybrid/onsite.
 - WordPress feeds only show the newest ~10 posts: fine for new-job alerts.
 - Workday: undocumented API, page size max 20, offsets past the end repeat results. `facet` option narrows server-side; ~2–3 requests per board per run. **Blocked from GitHub Actions**: Cloudflare returns 429 to runner IPs on the first request, so it's only usable locally.
+- Oracle (Nokia): `location_id` option, not a name, because the API lists only its ten biggest locations. Countries only. No link support: use the full entry form.
+- Eightfold (Ericsson): robots.txt allows `/api/pcsx`; undocumented, best-effort. Options `domain` and `location`.
 
 ## Ideas, not built
 - A "does this fit me" score from the user's profile (requirements checklist, likely LLM-based).
-- Oracle and Eightfold adapters, Telegram notifier, Gmail alert source, filtering on workplace/employment.
+- Telegram notifier, Gmail alert source, filtering on workplace/employment.
 - `insidejob find <careers page URL>`: detect the hiring system from a careers page (job links are already parsed offline by `links.py`).

@@ -1,0 +1,49 @@
+{
+  "positions": [
+    {
+      "id": 563121777584524,
+      "name": "Research Summer Interns: Security Research",
+      "locations": [
+        "Jorvas, Kirkkonummi,Jorvas, Kirkkonummi,Finland"
+      ],
+      "postedTs": 1795177233,
+      "department": "75 Technology & Research",
+      "workLocationOption": "onsite",
+      "positionUrl": "/careers/job/563121777584524"
+    },
+    {
+      "id": 563121777584528,
+      "name": "Master Thesis: Security Research",
+      "locations": [
+        "Jorvas, Kirkkonummi,Jorvas, Kirkkonummi,Finland"
+      ],
+      "postedTs": 1795177355,
+      "department": "75 Technology & Research",
+      "workLocationOption": "onsite",
+      "positionUrl": "/careers/job/563121777584528"
+    },
+    {
+      "id": 563121777562907,
+      "name": "(Senior) IPR Strategy Manager",
+      "locations": [
+        "Jorvas, Kirkkonummi,Jorvas, Kirkkonummi,Finland",
+        "Stockholm,Stockholm,Sweden"
+      ],
+      "postedTs": 1796032311,
+      "department": "75 Technology & Research",
+      "workLocationOption": "onsite",
+      "positionUrl": "/careers/job/563121777562907"
+    },
+    {
+      "id": 563121777564738,
+      "name": "Experienced Developer",
+      "locations": [
+        "Jorvas, Kirkkonummi,Jorvas, Kirkkonummi,Finland"
+      ],
+      "postedTs": 1795515516,
+      "department": "76 Product Development",
+      "workLocationOption": "onsite",
+      "positionUrl": "/careers/job/563121777564738"
+    }
+  ]
+}
