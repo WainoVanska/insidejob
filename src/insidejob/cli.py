@@ -4,11 +4,16 @@
     insidejob top [--count N]        on demand: send the N best matching jobs right now
     insidejob check                  validate config.yaml and preview matches; never sends
 
-Exit codes: 0 ok; 1 a source failed (the others still ran and state was saved) or the
-alert could not be sent (state not saved, so the jobs are retried next run); 2 bad
+Exit codes: 0 ok; 1 a source is still failing on a later day, every source failed (the
+others still ran and state was saved either way) or the alert could not be sent (state
+not saved, so the jobs are retried next run); 2 bad
 config, state, usage or a missing DISCORD_WEBHOOK_URL. `check` exits 1 on any problem.
 The first run that seeds an empty state also sends a welcome message; if that fails,
 state is still saved and the exit code is 1.
+
+A source that fails for the first time (a 503, a timeout) doesn't fail `run`: it is
+logged as a warning, shown as a warning on the Actions run page and noted under any
+message sent in that run, and simply retried next run. See `_split_failures`.
 """
 
 import argparse
@@ -27,18 +32,19 @@ from insidejob.config import (
     parse_config,
     preset_names,
 )
-from insidejob.format import match_dot, plain, plural, reason_line, score_text
+from insidejob.format import fi_date, match_dot, plain, plural, reason_line, score_text
 from insidejob.health import Health, HealthError, health_path
 from insidejob.models import Job
 from insidejob.notify.discord import (
     DiscordNotifier,
     heartbeat_payload,
+    new_jobs_header,
     reminder_header,
     top_header,
     welcome_header,
 )
 from insidejob.notify.reactions import ReactionBot
-from insidejob.pipeline import RunResult, make_client, run
+from insidejob.pipeline import RunResult, SourceResult, make_client, run
 from insidejob.rank import RankConfig, RankedJob, rank_jobs
 from insidejob.state import State, StateError
 from insidejob.tracking import Tracking, tracking_path
@@ -147,6 +153,8 @@ def _run(args: argparse.Namespace) -> int:
     tracking_failed = False
     with make_client() as client:
         result = run(config, state, client, today=today)
+        blips, broken = _split_failures(result, health, today)
+        note = _blip_note(blips)
 
         if args.dry_run:
             _print_dry_run(result, config.rank, today)
@@ -165,7 +173,7 @@ def _run(args: argparse.Namespace) -> int:
                 # State is saved even if this fails: the seeding itself went fine.
                 matched = _matched(result)
                 best = rank_jobs(matched, config.rank, today)[:WELCOME_TOP]
-                header = welcome_header(len(config.sources), len(matched), len(best))
+                header = welcome_header(len(config.sources), len(matched), len(best)) + note
                 try:
                     notifier.send(best, header)
                 except Exception as exc:
@@ -173,7 +181,7 @@ def _run(args: argparse.Namespace) -> int:
                     welcome_failed = True
             elif new:
                 try:
-                    notifier.send(new)
+                    notifier.send(new, new_jobs_header(len(new)) + note)
                 except Exception as exc:
                     # Don't save: the same jobs are still "new" next run and get retried.
                     log.error("sending the alert failed, state not saved: %s", _redact(exc))
@@ -188,7 +196,7 @@ def _run(args: argparse.Namespace) -> int:
                 if due:
                     ranked = {i.job.id: i for i in rank_jobs(due, config.rank, today)}
                     try:
-                        notifier.send([ranked[j.id] for j in due], reminder_header(len(due)))
+                        notifier.send([ranked[j.id] for j in due], reminder_header(len(due)) + note)
                         tracking.mark_reminded(due, today)
                     except Exception as exc:  # not marked: retried next run
                         log.error("sending the reminders failed: %s", _redact(exc))
@@ -205,12 +213,56 @@ def _run(args: argparse.Namespace) -> int:
                     log.error("sending the weekly check-in failed: %s", _redact(exc))
                     heartbeat_failed = True
 
-    if welcome_failed or heartbeat_failed or tracking_failed:
-        return 1
-    if result.failed:
-        log.error("%d source(s) failed: %s", len(result.failed), _keys(result.failed))
+    _report_failures(blips, broken, health)
+    if welcome_failed or heartbeat_failed or tracking_failed or broken:
         return 1
     return 0
+
+
+def _split_failures(
+    result: RunResult, health: Health, today: date
+) -> tuple[list[SourceResult], list[SourceResult]]:
+    """Split this run's failed sources into (blips, broken).
+
+    Career sites are sometimes down for a few minutes (a 503 from an Oracle board was
+    the case that prompted this), and failing the whole run for that only sends a
+    GitHub "Run failed" email about something that fixes itself. So a failure is a
+    blip, a warning retried next run, unless the source was already failing on an
+    earlier day with no successful read in between (`health.json`), or every source
+    failed at once (more likely the network or the config than the sites).
+    """
+    if result.failed and len(result.failed) == len(result.sources):
+        return [], list(result.failed)
+    blips, broken = [], []
+    for r in result.failed:
+        since = health.failing_since(r.source.key)
+        (broken if since and since < today else blips).append(r)
+    return blips, broken
+
+
+def _blip_note(blips: list[SourceResult]) -> str:
+    """A line under the Discord header naming the companies that couldn't be read."""
+    if not blips:
+        return ""
+    names = ", ".join(dict.fromkeys(r.source.company for r in blips))
+    return f"\n⚠️ Couldn't reach {names} this time. Trying again next run."
+
+
+def _report_failures(blips: list[SourceResult], broken: list[SourceResult], health: Health) -> None:
+    for r in blips:
+        message = f"{r.source.company} ({r.source.key}) didn't answer this time: {r.error}"
+        log.warning("%s. Trying again next run.", message)
+        _annotate(
+            f"{message}. Trying again next run.", "Company not reachable this time", "warning"
+        )
+    for r in broken:
+        since = health.failing_since(r.source.key)
+        when = f" since {fi_date(since)}" if since else ""
+        _annotate(
+            f"{r.source.company} ({r.source.key}) failing{when}: {r.error}", "Company not reachable"
+        )
+    if broken:
+        log.error("%d source(s) failed: %s", len(broken), _keys(broken))
 
 
 def _bot(webhook: str, client) -> ReactionBot | None:
@@ -401,12 +453,12 @@ def _write_summary(lines: list[str]) -> None:
             f.write("\n".join(lines) + "\n")
 
 
-def _annotate(message: str, title: str) -> None:
-    """A GitHub Actions error annotation (shown on the run page); nothing when local."""
+def _annotate(message: str, title: str, level: str = "error") -> None:
+    """A GitHub Actions annotation (shown on the run page); nothing when local."""
     if os.environ.get("GITHUB_ACTIONS") != "true":
         return
     escaped = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-    print(f"::error title={title}::{escaped}")
+    print(f"::{level} title={title}::{escaped}")
 
 
 def _md(text: str) -> str:

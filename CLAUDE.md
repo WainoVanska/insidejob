@@ -52,7 +52,7 @@ Don't build: all-jobs feeds (Duunitori, Työmarkkinatori), a hosted website or a
 - A job is new only if its ID hasn't been seen before (edits don't re-alert; reposts with a new ID do).
 - A board key that doesn't exist yet means seed silently, with no alerts.
 - IDs missing for 60 days are pruned.
-- A failed source is skipped and its state is left untouched. The run continues and exits non-zero at the end.
+- A failed source is skipped and its state is left untouched; the run continues. A first failure is only a blip (sites return 503s or time out for minutes at a time, and failing the run just sent a GitHub "Run failed" email): a warning in the log and on the Actions run page, plus "⚠️ Couldn't reach X this time. Trying again next run." under any Discord message sent that run, and exit 0. The run exits 1 when a source is still failing on a later day than `failing_since` in `health.json` (no successful read in between), or when every source failed at once.
 
 **Alerts:** Discord webhook (`DISCORD_WEBHOOK_URL` secret), behind a `Notifier` interface. One digest per run; nothing is sent when there's nothing new. Each job is an **embed** (card), best match first, at most 10 embeds / ~6,000 embed characters per message. Header: `🆕 N new jobs` for `run` (🆕 before every title) or `🏆 Top N jobs right now` for `top`. The left bar and dot show the match level (🟢/🟡/🔴), the score is shown out of the best possible, and each 💡 reason shows its points. Unknown fields are left out, inferred values marked with `~`, and at most 3 locations are shown, most relevant first:
 ```
