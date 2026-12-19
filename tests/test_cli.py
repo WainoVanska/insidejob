@@ -47,6 +47,8 @@ def fake(monkeypatch):
         if request.url.host == "discord.test":
             state["posts"].append(json.loads(request.read()))
             return httpx.Response(state["discord"])
+        if "/boards/down/" in request.url.path:  # a second board that is offline
+            return httpx.Response(503)
         body = state["board"]
         if isinstance(body, int):
             return httpx.Response(body)
@@ -140,6 +142,41 @@ def test_failed_source_exits_1_but_saves_state(files, fake):
     fake["board"] = 503
     assert run_cli(config, state) == 1
     assert state.exists()
+
+
+TWO_BOARDS = CONFIG + "  - { company: Globex, type: greenhouse, board: down }\n"
+
+
+def test_one_board_down_once_is_a_warning_not_a_failure(files, fake, actions, capsys, caplog):
+    config, state = files
+    config.write_text(TWO_BOARDS, encoding="utf-8")
+    assert run_cli(config, state) == 0
+    fake["posts"].clear()
+    fake["board"] = TWO_JOBS
+    assert run_cli(config, state) == 0  # same day: still just a blip
+    (post,) = fake["posts"]
+    assert post["content"] == (
+        "🆕 **1 new job**\n⚠️ Couldn't reach Globex this time. Trying again next run."
+    )
+    out = capsys.readouterr().out
+    assert "::warning title=Company not reachable this time::Globex (greenhouse:down)" in out
+    assert "::error" not in out
+    assert "Trying again next run" in caplog.text
+
+
+def test_board_still_down_on_a_later_day_fails_the_run(files, fake, actions, capsys):
+    config, state = files
+    config.write_text(TWO_BOARDS, encoding="utf-8")
+    assert run_cli(config, state) == 0
+    health = state.with_name("health.json")
+    data = json.loads(health.read_text(encoding="utf-8"))
+    yesterday = (datetime.now(UTC).date() - timedelta(days=1)).isoformat()
+    data["greenhouse:down"]["failing_since"] = yesterday
+    health.write_text(json.dumps(data), encoding="utf-8")
+    assert run_cli(config, state) == 1
+    assert "::error title=Company not reachable::Globex (greenhouse:down) failing since" in (
+        capsys.readouterr().out
+    )
 
 
 def test_missing_webhook_exits_2(files, fake, monkeypatch):
