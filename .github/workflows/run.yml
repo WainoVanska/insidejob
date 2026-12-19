@@ -65,7 +65,7 @@ jobs:
             git -C state switch --orphan state
           fi
 
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
 
