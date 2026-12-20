@@ -27,7 +27,7 @@ Legend: ✅ usable (documented or official public feed) · ⚠️ works but awkw
 | Reaktor | Ashby | `reaktor` | `…/job-board/reaktor` | 13 | ✅ | |
 | Futurice | Teamtailor (custom domain) | `careers.futurice.com` | `GET https://careers.futurice.com/jobs.rss` | 8 | ✅ | Officially documented Teamtailor RSS. Item: `title`, `link`, `pubDate`, `guid`, `remoteStatus`, `tt:locations/tt:location/{tt:city,tt:country}`, department. robots.txt allows `/jobs`. |
 | Oura | Greenhouse | `oura` | `…/boards/oura/jobs` | 96 | ✅ | Titles contain non-ASCII, so force UTF-8 everywhere (bit me on Windows). |
-| Aiven | Own site (Greenhouse behind it) | unknown | `https://aiven.io/careers/job` (HTML) | 44 | ⚠️ | Greenhouse-style IDs (`…101`) and they say recruiting mail comes from `eu.greenhouse.io`, but none of ~10 guessed board tokens worked. **TODO:** find the token from an apply link or ask Aiven. Until then, no clean source. |
+| Aiven | Own in-house system ("Atlas") | n/a | `https://careers.aiven.io/openings/<id>` (HTML); the app's JSON is under `/api/public/jobs` | 44 | ❌ | No longer Greenhouse: since 2026-12 the careers page links to `careers.aiven.io/openings/10000002389`-style ids, served by Aiven's own app. Its JSON API is undocumented and robots.txt disallows `/api/`, so no clean source. Checked 2026-12-20, see below. |
 | Supermetrics | Greenhouse | `supermetricsoy` (+ `supermetricsreferrals`) | `…/boards/supermetricsoy/jobs` | 9 (+1) | ✅ | EU-hosted board, but the normal `boards-api.greenhouse.io` serves it (`boards-api.eu…` doesn't resolve). |
 | KONE | Workday | `kone` / `wd3` / `Careers` | `POST https://kone.wd3.myworkdayjobs.com/wday/cxs/kone/Careers/jobs` | 309 for "trainee" | ⚠️ | Same as NVIDIA. Search is fuzzy ("trainee" → "Field Trainer"), so filter client-side too. |
 | Kuva Space | Teamtailor (custom domain) | `careers.kuvaspace.com` | `…/jobs.rss` | 2 | ✅ | |
@@ -44,7 +44,7 @@ Legend: ✅ usable (documented or official public feed) · ⚠️ works but awkw
 
 | Type | Companies | Count | API status |
 |---|---|---|---|
-| **Greenhouse** | Smartly, Wolt, Housemarque, RELEX, Qt, Oura, Supermetrics, Solita, Small Giant (+ Aiven once the token is found) | **9** | Documented, no auth ("Job Board data is publicly available"). `?content=true` adds description, departments, offices. No server-side filter or pagination. |
+| **Greenhouse** | Smartly, Wolt, Housemarque, RELEX, Qt, Oura, Supermetrics, Solita, Small Giant | **9** | Documented, no auth ("Job Board data is publicly available"). `?content=true` adds description, departments, offices. No server-side filter or pagination. |
 | **Teamtailor RSS** | Futurice, Kuva Space, HypeHype, Siili, Vincit | **5** | Official feed (Teamtailor help: add `.rss` to the jobs page). The REST API needs a company key, so it's not for us. |
 | **Generic RSS (WordPress)** | Gofore, Rovio | **2** | Official site feeds. |
 | **Ashby** | ICEYE, Supercell, Reaktor | **3** | Documented posting API, no auth shown. Docs frame it as "for your own careers page", with no rate limits or terms stated. The deadline ("Deadline to Apply" on the job page) isn't in it: read per matching job from `POST https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiJobPosting` (`jobPosting.applicationDeadline`), the JSON the job page itself loads. Undocumented, best-effort; checked 2026-12-20. |
@@ -52,12 +52,16 @@ Legend: ✅ usable (documented or official public feed) · ⚠️ works but awkw
 | **Workday** | NVIDIA, KONE | **2** | Undocumented CXS API. Very common among big companies. **Blocked from GitHub Actions** (see below). |
 | Oracle HCM | Nokia | 1 | Undocumented. |
 | Eightfold | Ericsson | 1 | Undocumented, robots-allowed. |
-| ❌ / skip | Remedy (Jobylon), Rightware (Deel), Basemark (email), Metacore (none), Aiven (pending) | 5 | Gmail alerts can cover these later. |
+| ❌ / skip | Remedy (Jobylon), Rightware (Deel), Basemark (email), Metacore (none), Aiven (own system, `/api/` disallowed) | 5 | Gmail alerts can cover these later. |
 
 ## Update 2026-12-03
 
 - **Nokia (Oracle)** and **Ericsson (Eightfold)** answered with a plain client from a home connection: 26 and 4 Finland jobs. Adapters added, narrowed server-side to Finland (Oracle `locationId=300000000471640`). Ericsson's robots.txt still allows `/api/pcsx`; the Oracle host had no robots.txt when checked on 2026-11-18. Both also answer from a GitHub Actions runner.
 - **Aiven:** `aiven`, `aivenio`, `aiven-io`, `aivenoy` and `aiven52` are not Greenhouse or Ashby boards (404), and the careers page names no board. Still no clean source.
+
+## Update 2026-12-20
+
+- **Aiven (issue #16):** aiven.io/careers/job now links every job to `https://careers.aiven.io/openings/<id>` (ids like `10000002389`, not Greenhouse). The job page names no Greenhouse, Ashby, Lever or other ATS: no apply link, iframe or embed script; the form is the site's own (`atlas-job` / `atlas-config` JSON in the page, reCAPTCHA). Its script calls `/api/public/jobs`, but that API is undocumented and careers.aiven.io's robots.txt says `Disallow: /api/`, so it's out under the hard rules. The job pages are allowed and carry schema.org `JobPosting` JSON-LD, but reading them would be HTML scraping. Still no clean source; options left are asking Aiven for a feed, or a Gmail alert.
 
 ## Recommendation: first adapters
 
