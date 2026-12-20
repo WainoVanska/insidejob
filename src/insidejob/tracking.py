@@ -2,17 +2,20 @@
 
 Stored next to `seen.json` as `track.json`, keyed by job id:
 
-    { "greenhouse:relex:801": {"reminded": "2026-12-03"},
+    { "greenhouse:relex:801": {"reminded": "2026-12-03", "reminded_for": "2026-12-05"},
       "ashby:iceye:ab12":     {"status": "applied", "message": "123", "since": "2026-12-03"} }
 
 `message` is the Discord message that carried the reaction: the status is only cleared
 when that message is read again without it, never because it scrolled out of reach.
+
+`reminded_for` is the deadline the reminder was about: when a deadline moves later
+(extended, or first misread from the ad text), the job is reminded again.
 """
 
 import json
 import os
 from collections.abc import Iterable
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from insidejob.models import Job
@@ -79,13 +82,27 @@ class Tracking:
             if job.deadline
             and 0 <= (job.deadline - today).days <= days_before
             and not self.handled(job)
-            and "reminded" not in self.jobs.get(job.id, {})
+            and not self._reminded_for(job, days_before)
         ]
         return sorted(found, key=lambda job: (job.deadline, job.id))
 
+    def _reminded_for(self, job: Job, days_before: int) -> bool:
+        """Already reminded about this deadline (not an earlier one it moved from)?"""
+        entry = self.jobs.get(job.id, {})
+        if "reminded" not in entry:
+            return False
+        if "reminded_for" in entry:
+            return entry["reminded_for"] == job.deadline.isoformat()
+        # Saved before `reminded_for` existed: a reminder sent then was about a deadline
+        # at most `days_before` days later, so a later deadline is a new one.
+        return job.deadline <= date.fromisoformat(entry["reminded"]) + timedelta(days_before)
+
     def mark_reminded(self, jobs: Iterable[Job], today: date) -> None:
         for job in jobs:
-            self.jobs.setdefault(job.id, {})["reminded"] = today.isoformat()
+            entry = self.jobs.setdefault(job.id, {})
+            entry["reminded"] = today.isoformat()
+            if job.deadline:
+                entry["reminded_for"] = job.deadline.isoformat()
 
     def retain(self, state: State) -> None:
         """Forget jobs the state has forgotten, and entries with nothing left in them."""

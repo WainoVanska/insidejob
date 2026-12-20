@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -69,3 +69,20 @@ def test_missing_and_broken_file(tmp_path):
     bad.write_text("[]", encoding="utf-8")
     with pytest.raises(StateError):
         Tracking.load(bad)
+
+
+def test_reminded_again_when_the_deadline_moves_later():
+    # Reminded for 12.1., then the real deadline turns out to be 13.1.: remind again.
+    tracking = Tracking()
+    tracking.mark_reminded([closing(12)], TODAY)
+    assert tracking.jobs[closing(12).id] == {"reminded": "2027-01-10", "reminded_for": "2027-01-12"}
+    assert tracking.due([closing(13)], TODAY, 3) == [closing(13)]
+
+
+def test_old_reminder_without_deadline_counts_for_its_window_only():
+    # Saved before `reminded_for`: reminded on 10.1. with 3 days -> about 13.1. at most.
+    tracking = Tracking({closing(13).id: {"reminded": "2027-01-10"}})
+    assert tracking.due([closing(13)], TODAY, 3) == []
+    later = date(2027, 2, 1)
+    moved = make_job("1", deadline=later + timedelta(days=2))
+    assert tracking.due([moved], later, 3) == [moved]
