@@ -1,14 +1,15 @@
-"""The experience penalty and the title-only AI rule.
+"""The experience penalty, the title-only AI rule and deadline points.
 
 The core ranking rules are covered by tests/test_rank.py (issue #36).
 """
 
-from datetime import date
+import dataclasses
+from datetime import date, timedelta
 
 import pytest
 
 from insidejob.config import ConfigError, _rank
-from insidejob.rank import score, years_of_experience
+from insidejob.rank import DEFAULT_RANK, DeadlineRule, rank_jobs, score, years_of_experience
 from tests.helpers import EXAMPLE_RANK, make_job
 
 TODAY = date(2026, 11, 18)
@@ -76,3 +77,27 @@ def test_config_keys():
 def test_bad_config_fails(raw):
     with pytest.raises(ConfigError):
         _rank(raw)
+
+
+def test_a_near_deadline_adds_no_points_by_default():
+    job = make_job(deadline=date(2026, 11, 20))
+    rank = score(job, DEFAULT_RANK, date(2026, 11, 18))
+    assert not any("closes" in reason for reason in rank.reasons)
+
+
+def test_closer_deadline_breaks_ties():
+    late = make_job("1", deadline=date(2027, 1, 20))
+    soon = make_job("2", deadline=date(2026, 12, 1))
+    ranked = rank_jobs([late, soon], DEFAULT_RANK, date(2026, 11, 18))
+    assert [item.job.id for item in ranked] == [soon.id, late.id]
+
+
+@pytest.mark.parametrize(
+    ("days", "reason"),
+    [(0, "closes today +2"), (1, "closes tomorrow +2"), (3, "closes in 3 days +2")],
+)
+def test_deadline_points_when_turned_on(days, reason):
+    config = dataclasses.replace(DEFAULT_RANK, deadline=(DeadlineRule(14, 2),))
+    today = date(2026, 12, 17)
+    rank = score(make_job(deadline=today + timedelta(days=days)), config, today)
+    assert reason in rank.reasons

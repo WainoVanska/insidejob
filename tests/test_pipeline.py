@@ -105,3 +105,76 @@ def test_unconfigured_boards_are_dropped():
     state = State({"greenhouse:old": old})
     go(state, {"acme": ACME_DAY1, "beta": BETA})
     assert set(state.boards) == {"greenhouse:acme", "greenhouse:beta"}
+
+
+# ── Deadlines: a listed field beats the ad text; a passed one is dropped ──────────────
+
+ICEYE_TEXT = "Applications close on 20.12.2026. We review applications on a rolling basis."
+ASHBY_CONFIG = parse_config(
+    {
+        "filters": {"title": "intern", "location": "espoo"},
+        "sources": [{"company": "ICEYE", "type": "ashby", "board": "iceye"}],
+    }
+)
+
+
+def ashby_run(field: str | None | int, today: date):
+    """One Ashby job whose text says 20.12.2026; the job page lists `field` (an int
+    means that HTTP error status)."""
+    board = {
+        "jobs": [
+            {
+                "id": "pd",
+                "title": "ICEYE Intern Lab: Product Design",
+                "location": "Espoo",
+                "jobUrl": "https://jobs.ashbyhq.com/iceye/pd",
+                "publishedAt": "2026-11-25T10:00:00+00:00",
+                "descriptionPlain": ICEYE_TEXT,
+            }
+        ]
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(200, json=board)
+        if isinstance(field, int):
+            return httpx.Response(field)
+        return httpx.Response(
+            200, json={"data": {"jobPosting": {"id": "pd", "applicationDeadline": field}}}
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        result = run(ASHBY_CONFIG, State(), client, today=today, sleep=lambda _: None)
+    [job] = result.sources[0].matched
+    return job
+
+
+def test_listed_deadline_beats_a_stale_date_in_the_text():
+    # Seen on a real Ashby board, Dec 2026: the deadline field was moved to 20.1.2027 0.00
+    # but the ad still said 20.12.2026, which is what the text guess used to show.
+    job = ashby_run("2027-01-19T22:00:00.000Z", today=date(2026, 12, 17))
+    assert job.deadline == date(2027, 1, 19)
+    assert "deadline" not in job.inferred
+
+
+def test_text_is_the_fallback_without_a_listed_deadline():
+    job = ashby_run(None, today=date(2026, 12, 17))
+    assert job.deadline == date(2026, 12, 20)
+    assert "deadline" in job.inferred
+
+
+def test_text_is_the_fallback_when_the_job_page_fails():
+    job = ashby_run(500, today=date(2026, 12, 17))
+    assert job.deadline == date(2026, 12, 20)
+    assert job.title == "ICEYE Intern Lab: Product Design"
+
+
+def test_deadline_still_shown_on_its_last_day():
+    assert ashby_run(None, today=date(2026, 12, 20)).deadline == date(2026, 12, 20)
+
+
+def test_passed_deadline_on_a_still_listed_job_is_dropped():
+    # Still listed the day after the text's date: extended or misread, so no date.
+    job = ashby_run(None, today=date(2026, 12, 21))
+    assert job.deadline is None
+    assert "deadline" not in job.inferred

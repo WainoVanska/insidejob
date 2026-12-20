@@ -7,7 +7,9 @@ rules, and the first rule that matches wins (except interests, where the best-sc
 tier wins). The match level compares the score with the best score possible.
 
 `DEFAULT_RANK` is deliberately neutral, so it suits anyone: it only knows how junior a
-title is, how close the deadline is, and whether the job asks for years of experience.
+title is and whether the job asks for years of experience. The score says how well a job
+fits, so a near deadline adds no points by default: it only breaks ties (closer first),
+and the ⏳ date and `remind:` flag it. Points for it can be turned on under `rank.deadline`.
 Personal preferences (cities, interests, start date) go in `config.yaml` under `rank:`.
 
     title      intern/trainee/summer > junior > graduate
@@ -16,7 +18,7 @@ Personal preferences (cities, interests, start date) go in `config.yaml` under `
                (`title_only` rules ignore the description: useful for words like "AI"
                that company boilerplate repeats everywhere)
     start      e.g. "summer 2027" (none by default)
-    deadline   closer deadline = more points
+    deadline   closer deadline = more points (none by default)
     experience minus points if the text asks for 2+ years of experience
 """
 
@@ -114,7 +116,7 @@ DEFAULT_RANK = RankConfig(
     unknown_location=0,
     interests=(),
     start=(),
-    deadline=(DeadlineRule(14, 2), DeadlineRule(30, 1)),
+    deadline=(),
 )
 
 MAX_KEYWORDS = 3
@@ -165,7 +167,7 @@ def score(job: Job, config: RankConfig, today: date) -> Rank:
         days = (job.deadline - today).days
         for deadline in sorted(config.deadline, key=lambda d: d.within_days):
             if 0 <= days <= deadline.within_days:
-                add("closes today" if days == 0 else f"closes in {days} d", deadline.points)
+                add(_closes_in(days), deadline.points)
                 break
 
     years = years_of_experience(f"{job.title}\n{job.description}")
@@ -179,6 +181,13 @@ def score(job: Job, config: RankConfig, today: date) -> Rank:
         max_score(config),
         _places_by_relevance(job.location, config.location),
     )
+
+
+def _closes_in(days: int) -> str:
+    """`closes today`, `closes tomorrow`, `closes in 3 days`."""
+    if days == 0:
+        return "closes today"
+    return "closes tomorrow" if days == 1 else f"closes in {days} days"
 
 
 def _places_by_relevance(location: str, rules: tuple[Rule, ...]) -> tuple[str, ...]:

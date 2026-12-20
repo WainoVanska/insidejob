@@ -2,6 +2,10 @@
 
 An adapter module may declare `OPTIONS = {"name": required}` for per-source settings
 from the config's `options:`; config validation enforces it, and `fetch` receives them.
+
+An adapter may also have `details(client, board, job) -> Job`: a second request that
+fills in what the job list leaves out (Ashby: the deadline). It runs only for jobs that
+pass the filters, and a failure keeps the job as it was.
 """
 
 from collections.abc import Mapping

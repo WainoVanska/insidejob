@@ -47,7 +47,7 @@ Legend: ✅ usable (documented or official public feed) · ⚠️ works but awkw
 | **Greenhouse** | Smartly, Wolt, Housemarque, RELEX, Qt, Oura, Supermetrics, Solita, Small Giant (+ Aiven once the token is found) | **9** | Documented, no auth ("Job Board data is publicly available"). `?content=true` adds description, departments, offices. No server-side filter or pagination. |
 | **Teamtailor RSS** | Futurice, Kuva Space, HypeHype, Siili, Vincit | **5** | Official feed (Teamtailor help: add `.rss` to the jobs page). The REST API needs a company key, so it's not for us. |
 | **Generic RSS (WordPress)** | Gofore, Rovio | **2** | Official site feeds. |
-| **Ashby** | ICEYE, Supercell, Reaktor | **3** | Documented posting API, no auth shown. Docs frame it as "for your own careers page", with no rate limits or terms stated. |
+| **Ashby** | ICEYE, Supercell, Reaktor | **3** | Documented posting API, no auth shown. Docs frame it as "for your own careers page", with no rate limits or terms stated. The deadline ("Deadline to Apply" on the job page) isn't in it: read per matching job from `POST https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiJobPosting` (`jobPosting.applicationDeadline`), the JSON the job page itself loads. Undocumented, best-effort; checked 2026-12-20. |
 | **Workable** | Varjo, Nitor | **2** | Public widget endpoint (undocumented but meant for embedding). |
 | **Workday** | NVIDIA, KONE | **2** | Undocumented CXS API. Very common among big companies. **Blocked from GitHub Actions** (see below). |
 | Oracle HCM | Nokia | 1 | Undocumented. |

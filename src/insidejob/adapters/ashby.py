@@ -3,17 +3,29 @@
 Docs: https://developers.ashbyhq.com/docs/public-job-posting-api. No auth, one request
 per board, no pagination. Unlike Greenhouse, Ashby *lists* workplace and employment
 type, so those come through as listed values (not inferred).
+
+The posting API has no deadline, but Ashby's job page shows a "Deadline to Apply"
+field, which the application form enforces. `details` reads it from the JSON endpoint
+behind that page (undocumented, so best-effort): one request per *matching* job.
 """
 
+import dataclasses
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 import httpx
 
+from insidejob.deadline import last_day
 from insidejob.models import Employment, Job, Workplace
 
 API_URL = "https://api.ashbyhq.com/posting-api/job-board/{board}"
+DETAILS_URL = "https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiJobPosting"
+_DETAILS_QUERY = (
+    "query ApiJobPosting($organizationHostedJobsPageName: String!, $jobPostingId: String!) {"
+    " jobPosting(organizationHostedJobsPageName: $organizationHostedJobsPageName,"
+    " jobPostingId: $jobPostingId) { id applicationDeadline } }"
+)
 TYPE = "ashby"
 
 WORKPLACE = {
@@ -48,6 +60,31 @@ def parse(raw: dict[str, Any], board: str, company: str) -> list[Job]:
         for item in raw.get("jobs", [])
         if item.get("isListed", True) is not False
     ]
+
+
+def details(client: httpx.Client, board: str, job: Job) -> Job:
+    """`job` with the deadline from its Ashby job page, when one is set."""
+    response = client.post(
+        DETAILS_URL,
+        json={
+            "operationName": "ApiJobPosting",
+            "variables": {
+                "organizationHostedJobsPageName": board,
+                "jobPostingId": job.id.rsplit(":", 1)[-1],
+            },
+            "query": _DETAILS_QUERY,
+        },
+    )
+    response.raise_for_status()
+    deadline = parse_deadline(response.json())
+    return dataclasses.replace(job, deadline=deadline) if deadline else job
+
+
+def parse_deadline(raw: dict[str, Any]) -> date | None:
+    """The last day to apply from a job page response, or None. Pure: no I/O."""
+    posting = (raw.get("data") or {}).get("jobPosting") or {}
+    value = posting.get("applicationDeadline")
+    return last_day(datetime.fromisoformat(value)) if value else None
 
 
 def _parse_job(item: dict[str, Any], source: str, company: str) -> Job:

@@ -51,7 +51,7 @@ def test_title_points_and_max_score():
         ("graduate", 1),
     ]
     rank = score(make_job(title="Junior Developer"), cfg.rank, TODAY)
-    assert rank.out_of == 13  # title 3 + location 3 + interests 3 + start 2 + deadline 2
+    assert rank.out_of == 11  # title 3 + location 3 + interests 3 + start 2 (no deadline pts)
 
 
 def test_no_places_means_no_location_filter():

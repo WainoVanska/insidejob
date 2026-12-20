@@ -4,7 +4,8 @@ Fixture: real ICEYE postings (fetched 2026-11-18) with descriptions cut short, p
 one unlisted posting seen on Supercell's board.
 """
 
-from datetime import UTC, datetime
+import json
+from datetime import UTC, date, datetime
 
 import httpx
 import pytest
@@ -117,3 +118,35 @@ def test_fetch(load_fixture):
         "https://api.ashbyhq.com/posting-api/job-board/iceye?includeCompensation=false"
     )
     assert len(raw["jobs"]) == 5
+
+
+# Ashby's job page JSON ("Deadline to Apply"), ICEYE Intern Lab: Product Design, fetched
+# 2026-12-20. The ad text still said "Applications close on 20.12.2026".
+def test_deadline_from_the_job_page(load_fixture):
+    assert ashby.parse_deadline(load_fixture("ashby_iceye_details.json")) == date(2027, 1, 19)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [{"data": {"jobPosting": {"id": "x", "applicationDeadline": None}}}, {"data": None}, {}],
+)
+def test_no_deadline_on_the_job_page(raw):
+    assert ashby.parse_deadline(raw) is None
+
+
+def test_details_asks_for_this_job_and_keeps_the_deadline_listed(jobs, load_fixture):
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(200, json=load_fixture("ashby_iceye_details.json"))
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        job = ashby.details(client, "iceye", jobs[0])
+
+    assert seen["body"]["variables"] == {
+        "organizationHostedJobsPageName": "iceye",
+        "jobPostingId": "1b8f590b-fd9a-4c7a-ae0d-6e15f0bed42f",
+    }
+    assert job.deadline == date(2027, 1, 19)
+    assert "deadline" not in job.inferred

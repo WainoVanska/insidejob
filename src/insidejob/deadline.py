@@ -6,10 +6,13 @@ to words about applying, so "we work to tight deadlines" or a start date never m
 
 A date without a year is the first one on or after the posting date; without a posting
 date it's left out. Slash dates (1/2/2027) are ambiguous and ignored.
+
+The text is only a fallback: a deadline the hiring system lists in its own field wins
+(see `enrich`), because ads often keep the old date when the deadline is extended.
 """
 
 import re
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 MAX_AHEAD = timedelta(days=270)  # a year-less date further away is probably a misread
 
@@ -109,3 +112,17 @@ def _date(year: int, month: int, day: int) -> date | None:
         return date(year, month, day)
     except ValueError:
         return None
+
+
+def last_day(closes: datetime) -> date:
+    """The last day to apply when applications close at the moment `closes`.
+
+    Hiring systems store a moment, often midnight in the company's own time zone
+    ("20.1.2027 0.00 UTC+2" = 2027-01-19T22:00Z), and the time zone isn't given. The
+    UTC date 12 hours earlier is the right day for a deadline at midnight or at the end
+    of the day anywhere from UTC-12 to UTC+12; one in the middle of the day comes out
+    a day early, which is the safe side.
+    """
+    if closes.tzinfo is None:
+        closes = closes.replace(tzinfo=UTC)
+    return (closes.astimezone(UTC) - timedelta(hours=12)).date()

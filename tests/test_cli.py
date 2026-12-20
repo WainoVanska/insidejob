@@ -71,8 +71,8 @@ def test_dry_run_prints_matches_and_saves_nothing(files, fake, capsys):
     config, state = files
     assert run_cli(config, state, "--dry-run") == 0
     out = capsys.readouterr().out
-    # Neutral default ranking: title 3 of max 5 (title 3 + deadline 2) = 60 % → yellow.
-    assert "[seed] 🟡 Acme – Summer Trainee · 3 / 5" in out
+    # Neutral default ranking: title 3 of max 3 (no deadline points by default) → green.
+    assert "[seed] 🟢 Acme – Summer Trainee · 3 / 3" in out
     assert "↳ intern +3" in out
     assert not state.exists()
     assert fake["posts"] == []
