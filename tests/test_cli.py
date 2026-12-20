@@ -442,7 +442,7 @@ def test_one_reminder_per_job(remind, fake):
     assert run_cli(config, state) == 0
     assert run_cli(config, state) == 0
     (post,) = fake["posts"]
-    assert post["content"] == "⏳ **1 job closing soon**"
+    assert post["content"] == "⏰ **Reminder: 1 job closing soon.** You haven't applied yet."
 
 
 def test_no_reminder_without_config_or_for_a_job_alerted_now(files, remind, fake):
@@ -452,7 +452,7 @@ def test_no_reminder_without_config_or_for_a_job_alerted_now(files, remind, fake
     assert run_cli(config, state) == 0
     assert [p["content"] for p in fake["posts"]] == [
         "🆕 **1 new job**",
-        "⏳ **1 job closing soon**",
+        "⏰ **Reminder: 1 job closing soon.** You haven't applied yet.",
     ]
     config.write_text(CONFIG, encoding="utf-8")
     (state.parent / "track.json").unlink()

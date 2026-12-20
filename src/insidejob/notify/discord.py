@@ -91,7 +91,9 @@ def top_header(count: int) -> str:
 
 
 def reminder_header(count: int) -> str:
-    return f"⏳ **{count} job{'s' if count != 1 else ''} closing soon**"
+    """Says plainly that this is a reminder, not new jobs: the cards look the same."""
+    jobs = f"{count} job{'s' if count != 1 else ''}"
+    return f"⏰ **Reminder: {jobs} closing soon.** You haven't applied yet."
 
 
 def welcome_header(companies: int, matching: int, shown: int) -> str:
