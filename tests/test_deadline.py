@@ -1,8 +1,8 @@
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 
-from insidejob.deadline import find_deadline
+from insidejob.deadline import find_deadline, last_day
 
 POSTED = date(2026, 11, 20)
 
@@ -60,3 +60,20 @@ def test_ignores(text):
 def test_no_year_needs_a_posting_date():
     assert find_deadline("Apply by 31.1.") is None
     assert find_deadline("Apply by 31.1.2027") == date(2027, 1, 31)
+
+
+@pytest.mark.parametrize(
+    ("closes", "day"),
+    [
+        # ICEYE's Ashby field: "20.1.2027 klo 0.00 UTC+2" -> last day to apply is 19.1.
+        ("2027-01-19T22:00:00.000Z", date(2027, 1, 19)),
+        ("2026-12-20T22:00:00+00:00", date(2026, 12, 20)),  # matches "close on 20.12."
+        ("2027-01-15T23:59:00+02:00", date(2027, 1, 15)),  # end of day in Helsinki
+        ("2027-01-15T23:59:00-08:00", date(2027, 1, 15)),  # end of day in California
+        ("2027-01-16T00:00:00-08:00", date(2027, 1, 15)),  # midnight in California
+        ("2027-01-16T00:00:00+09:00", date(2027, 1, 15)),  # midnight in Tokyo
+        ("2027-01-16T00:00:00", date(2027, 1, 15)),  # no offset: read as UTC
+    ],
+)
+def test_last_day_to_apply(closes, day):
+    assert last_day(datetime.fromisoformat(closes)) == day

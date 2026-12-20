@@ -101,8 +101,9 @@ filters:
   location: 'helsinki|espoo|vantaa|finland|\b(eu|europe|emea)\b'
 
 # ── rank: how jobs are ordered and coloured ───────────────────────────────────────
-# Without looking_for or rank, jobs are scored only on how junior the title is, how
-# close the deadline is, and whether they ask for 2+ years of experience.
+# Without looking_for or rank, jobs are scored only on how junior the title is and
+# whether they ask for 2+ years of experience. A near deadline adds no points unless you
+# turn it on below: it only puts the job first among equal scores.
 #
 # Each list is rules: {points, words, label}. `words` match whole words, any case
 # (a space matches any whitespace); use `match: '<regex>'` instead for more control.
@@ -135,7 +136,8 @@ rank:
   start:
     - { points: 2, label: summer 2027, words: [summer 2027, May 2027, June 2027, July 2027] }
 
-  # Days before the deadline → points (default as below).
+  # Days before the deadline → points. Off by default (a near deadline doesn't make a
+  # job fit you better); this example turns it on.
   deadline:
     - { within_days: 14, points: 2 }
     - { within_days: 30, points: 1 }

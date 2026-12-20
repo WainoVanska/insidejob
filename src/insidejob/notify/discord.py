@@ -7,7 +7,7 @@ level, best match first:
     ┃ 🆕 Summer Trainee, Data Science           (title: links to the job; 🆕 if fresh)
     ┃ 🟢 10.5 / 13
     ┃ 📍 Helsinki · 🏢 ~hybrid · 💼 internship · ⏳ apply by 15.1.2027
-    ┃ 💡 intern +3 · Helsinki +3 · data +1.5 · closes in 9 d +2
+    ┃ 💡 intern +3 · Helsinki +3 · data +1.5 · summer 2027 +2
 
 A message holds at most 10 embeds and 6,000 embed characters, so a busy run is split
 into several messages; the first one carries the header: "🆕 N new jobs" for the hourly

@@ -64,8 +64,9 @@ def test_example_maximum_is_13():
     assert max_score(EXAMPLE_RANK) == 3 + 3 + 3 + 2 + 2
 
 
-def test_neutral_default_maximum_is_title_plus_deadline():
-    assert max_score(DEFAULT_RANK) == 3 + 2
+def test_neutral_default_maximum_is_the_title_only():
+    # A near deadline adds no points by default: it isn't about how well a job fits.
+    assert max_score(DEFAULT_RANK) == 3
 
 
 def test_reason_points_add_up_to_the_score():
